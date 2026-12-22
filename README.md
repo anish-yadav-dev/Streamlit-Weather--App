@@ -20,3 +20,35 @@ mega-project-2-weather-app/
 ├── pyproject.toml      # Project metadata and uv configuration
 ├── uv.lock             # Locked dependency tree
 └── README.md           # Project documentation
+```
+
+## 🛠️ Tech Stack
+- **Frontend:** Streamlit, `streamlit-searchbox`
+- **Backend & Concurrency:** Python 3.13+, `requests`, `urllib3`, `concurrent.futures`
+- **Package Manager:** `uv`
+- **Data Source:** [Open-Meteo Weather & Air Quality APIs](https://open-meteo.com)
+
+## 🚀 Run Locally
+
+### Using `uv` (Recommended)
+1. Clone the repository:
+   ```bash
+   git clone https://github.com
+   cd mega-project-2-weather-app
+   ```
+2. Run the app:
+   ```bash
+   uv run streamlit run app.py
+   ```
+
+### Using `pip`
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+## 🌐 Live Demo
+*(Add your Streamlit Community Cloud URL here once deployed!)*
+
+## 📄 License
+Weather and air quality data provided by [Open-Meteo.com](https://open-meteo.com) under the CC BY 4.0 license.
