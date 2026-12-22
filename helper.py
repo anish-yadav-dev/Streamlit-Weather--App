@@ -37,3 +37,29 @@ def get_weather(lat: float, lon: float):
         "humidity": current["relative_humidity_2m"],
         "wind_speed": current["wind_speed_10m"],
     }
+
+def search_cities(searchterm: str):
+    """Return list of (label, city_dict) tuples for live autocomplete."""
+    if not searchterm or len(searchterm.strip()) < 2:
+        return []
+
+    url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
+    params = {"name": searchterm.strip(), "count": 5, "language": "en", "format": "json"}
+
+    response = requests.get(url, params=params, timeout=10)
+    response.raise_for_status()
+    results = response.json().get("results", [])
+
+    suggestions = []
+    for r in results:
+        parts = [r["name"], r.get("admin1"), r.get("country")]
+        label = ", ".join(p for p in parts if p)
+        city_data = {
+            "label": label,
+            "lat": r["latitude"],
+            "lon": r["longitude"],
+        }
+        suggestions.append((label, city_data))
+
+    return suggestions
+
