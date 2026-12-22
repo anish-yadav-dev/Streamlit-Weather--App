@@ -1,5 +1,6 @@
 import streamlit as st
 from streamlit_searchbox import st_searchbox
+
 import helper
 
 st.set_page_config(page_title="Weather App", page_icon="🌤️")
@@ -16,10 +17,11 @@ if selected_city:
     weather = helper.get_weather(selected_city["lat"], selected_city["lon"])
 
     st.subheader(selected_city["label"])
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4 = st.columns(4)
     col1.metric("Temperature", f"{weather['temperature']} °C")
     col2.metric("Humidity", f"{weather['humidity']}%")
     col3.metric("Wind Speed", f"{weather['wind_speed']} km/h")
+    col4.metric("Rain Chance", f"{weather['daily']['Rain Chance (%)'][0]}%")
 
     st.divider()
     st.subheader("📈 10-Day Temperature Forecast")
@@ -27,6 +29,13 @@ if selected_city:
         weather["daily"],
         x="date",
         y=["Max Temp (°C)", "Min Temp (°C)"],
+    )
+
+    st.subheader("🌧️ 10-Day Rain Probability")
+    st.bar_chart(
+        weather["daily"],
+        x="date",
+        y="Rain Chance (%)",
     )
 
     st.divider()

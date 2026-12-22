@@ -25,7 +25,7 @@ def get_weather(lat: float, lon: float):
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
-        "daily": "temperature_2m_max,temperature_2m_min",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         "forecast_days": 10,
         "timezone": "auto",
     }
@@ -45,8 +45,10 @@ def get_weather(lat: float, lon: float):
             "date": daily["time"],
             "Max Temp (°C)": daily["temperature_2m_max"],
             "Min Temp (°C)": daily["temperature_2m_min"],
+            "Rain Chance (%)": daily["precipitation_probability_max"],
         },
     }
+
 
 
 def search_cities(searchterm: str):
