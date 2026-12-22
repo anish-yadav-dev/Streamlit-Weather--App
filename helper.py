@@ -53,8 +53,13 @@ def search_cities(searchterm: str):
 
     return suggestions
 
-def get_weather(lat: float, lon: float):
-    """Fetch current weather, conditions, and 10-day forecast."""
+def get_weather(lat: float, lon: float, unit: str = "°C"):
+    """Fetch current weather, conditions, and 10-day forecast in °C or °F."""
+    is_fahrenheit = unit == "°F"
+    temp_unit = "fahrenheit" if is_fahrenheit else "celsius"
+    wind_unit = "mph" if is_fahrenheit else "kmh"
+    wind_label = "mph" if is_fahrenheit else "km/h"
+
     url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
     params = {
         "latitude": lat,
@@ -62,6 +67,8 @@ def get_weather(lat: float, lon: float):
         "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         "forecast_days": 10,
+        "temperature_unit": temp_unit,
+        "wind_speed_unit": wind_unit,
         "timezone": "auto",
     }
 
@@ -71,17 +78,24 @@ def get_weather(lat: float, lon: float):
 
     current = data["current"]
     daily = data["daily"]
+    max_col = f"Max Temp ({unit})"
+    min_col = f"Min Temp ({unit})"
 
     return {
         "temperature": current["temperature_2m"],
         "humidity": current["relative_humidity_2m"],
         "wind_speed": current["wind_speed_10m"],
+        "wind_unit": wind_label,
+        "temp_unit": unit,
+        "max_col": max_col,
+        "min_col": min_col,
         "condition": describe_weather(current["weather_code"]),
         "daily": {
             "date": daily["time"],
             "Condition": [describe_weather(c) for c in daily["weather_code"]],
-            "Max Temp (°C)": daily["temperature_2m_max"],
-            "Min Temp (°C)": daily["temperature_2m_min"],
+            max_col: daily["temperature_2m_max"],
+            min_col: daily["temperature_2m_min"],
             "Rain Chance (%)": daily["precipitation_probability_max"],
         },
     }
+

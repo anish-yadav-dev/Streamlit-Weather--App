@@ -5,6 +5,10 @@ import helper
 
 st.set_page_config(page_title="Weather App", page_icon="🌤️")
 
+# Sidebar Settings
+st.sidebar.header("⚙️ Settings")
+unit = st.sidebar.radio("Temperature Unit", ["°C", "°F"], horizontal=True)
+
 st.title("🌤️ Live Weather App")
 
 selected_city = st_searchbox(
@@ -14,13 +18,13 @@ selected_city = st_searchbox(
 )
 
 if selected_city:
-    weather = helper.get_weather(selected_city["lat"], selected_city["lon"])
+    weather = helper.get_weather(selected_city["lat"], selected_city["lon"], unit=unit)
 
     st.subheader(f"{selected_city['label']} — {weather['condition']}")
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Temperature", f"{weather['temperature']} °C")
+    col1.metric("Temperature", f"{weather['temperature']} {weather['temp_unit']}")
     col2.metric("Humidity", f"{weather['humidity']}%")
-    col3.metric("Wind Speed", f"{weather['wind_speed']} km/h")
+    col3.metric("Wind Speed", f"{weather['wind_speed']} {weather['wind_unit']}")
     col4.metric("Rain Chance", f"{weather['daily']['Rain Chance (%)'][0]}%")
 
     st.divider()
@@ -31,7 +35,7 @@ if selected_city:
     st.line_chart(
         weather["daily"],
         x="date",
-        y=["Max Temp (°C)", "Min Temp (°C)"],
+        y=[weather["max_col"], weather["min_col"]],
     )
 
     st.subheader("🌧️ 10-Day Rain Probability")
