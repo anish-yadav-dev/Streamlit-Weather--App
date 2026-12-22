@@ -28,6 +28,20 @@ def describe_weather(code: int) -> str:
     """Convert Open-Meteo WMO weather code into a readable description + emoji."""
     return WEATHER_CODES.get(code, "Unknown Condition 🌡️")
 
+def describe_aqi(aqi: int) -> str:
+    """Return a US AQI category label and color emoji."""
+    if aqi <= 50:
+        return "Good 🟢"
+    elif aqi <= 100:
+        return "Moderate 🟡"
+    elif aqi <= 150:
+        return "Unhealthy for Sensitive Groups 🟠"
+    elif aqi <= 200:
+        return "Unhealthy 🔴"
+    elif aqi <= 300:
+        return "Very Unhealthy 🟣"
+    return "Hazardous 🟤"
+
 def search_cities(searchterm: str):
     """Return list of (label, city_dict) tuples for live autocomplete."""
     if not searchterm or len(searchterm.strip()) < 2:
@@ -54,7 +68,7 @@ def search_cities(searchterm: str):
     return suggestions
 
 def get_weather(lat: float, lon: float, unit: str = "°C"):
-    """Fetch current weather, conditions, and 10-day forecast in °C or °F."""
+    """Fetch current weather, 24-hour hourly forecast, and 10-day daily forecast."""
     is_fahrenheit = unit == "°F"
     temp_unit = "fahrenheit" if is_fahrenheit else "celsius"
     wind_unit = "mph" if is_fahrenheit else "kmh"
@@ -65,6 +79,7 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+        "hourly": "temperature_2m,precipitation_probability",
         "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
         "forecast_days": 10,
         "temperature_unit": temp_unit,
@@ -77,9 +92,15 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
     data = response.json()
 
     current = data["current"]
+    hourly = data["hourly"]
     daily = data["daily"]
+
     max_col = f"Max Temp ({unit})"
     min_col = f"Min Temp ({unit})"
+    hourly_temp_col = f"Temp ({unit})"
+
+    # Format timestamps like "2026-12-22T14:00" -> "14:00" for the next 24 hours
+    next_24_times = [t.split("T")[1] for t in hourly["time"][:24]]
 
     return {
         "temperature": current["temperature_2m"],
@@ -89,7 +110,13 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "temp_unit": unit,
         "max_col": max_col,
         "min_col": min_col,
+        "hourly_temp_col": hourly_temp_col,
         "condition": describe_weather(current["weather_code"]),
+        "hourly": {
+            "Time": next_24_times,
+            hourly_temp_col: hourly["temperature_2m"][:24],
+            "Rain Chance (%)": hourly["precipitation_probability"][:24],
+        },
         "daily": {
             "date": daily["time"],
             "Condition": [describe_weather(c) for c in daily["weather_code"]],
@@ -99,3 +126,24 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         },
     }
 
+def get_air_quality(lat: float, lon: float):
+    """Fetch current US AQI, PM2.5, and PM10 from Open-Meteo Air Quality API."""
+    url = "https://" + "air-quality-api." + "open-meteo.com" + "/v1/air-quality"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "us_aqi,pm2_5,pm10",
+        "timezone": "auto",
+    }
+
+    response = requests.get(url, params=params, timeout=10)
+    response.raise_for_status()
+    current = response.json()["current"]
+
+    aqi = current["us_aqi"]
+    return {
+        "aqi": aqi,
+        "status": describe_aqi(aqi),
+        "pm2_5": current["pm2_5"],
+        "pm10": current["pm10"],
+    }
