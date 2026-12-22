@@ -1,0 +1,39 @@
+import requests
+
+
+def get_coordinates(city_name: str):
+    """Turn a city name into (latitude, longitude, display_name)."""
+    url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
+    params = {"name": city_name, "count": 1, "language": "en", "format": "json"}
+
+    response = requests.get(url, params=params, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    if not data.get("results"):
+        return None
+
+    result = data["results"][0]
+    display_name = f"{result['name']}, {result.get('country', '')}"
+    return result["latitude"], result["longitude"], display_name
+
+
+def get_weather(lat: float, lon: float):
+    """Fetch current weather for the given coordinates."""
+    url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
+    }
+
+    response = requests.get(url, params=params, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    current = data["current"]
+    return {
+        "temperature": current["temperature_2m"],
+        "humidity": current["relative_humidity_2m"],
+        "wind_speed": current["wind_speed_10m"],
+    }
