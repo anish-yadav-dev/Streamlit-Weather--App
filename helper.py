@@ -1,55 +1,32 @@
 import requests
 
+WEATHER_CODES = {
+    0: "Clear Sky ☀️",
+    1: "Mainly Clear 🌤️",
+    2: "Partly Cloudy ⛅",
+    3: "Overcast ☁️",
+    45: "Foggy 🌫️",
+    48: "Depositing Rime Fog 🌫️",
+    51: "Light Drizzle 🌦️",
+    53: "Moderate Drizzle 🌦️",
+    55: "Dense Drizzle 🌧️",
+    61: "Slight Rain 🌧️",
+    63: "Moderate Rain 🌧️",
+    65: "Heavy Rain 🌧️",
+    71: "Slight Snow 🌨️",
+    73: "Moderate Snow 🌨️",
+    75: "Heavy Snow ❄️",
+    80: "Slight Rain Showers 🌦️",
+    81: "Moderate Rain Showers 🌧️",
+    82: "Violent Rain Showers ⛈️",
+    95: "Thunderstorm ⛈️",
+    96: "Thunderstorm with Hail ⛈️",
+    99: "Severe Thunderstorm with Hail ⛈️",
+}
 
-def get_coordinates(city_name: str):
-    """Turn a city name into (latitude, longitude, display_name)."""
-    url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
-    params = {"name": city_name, "count": 1, "language": "en", "format": "json"}
-
-    response = requests.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    data = response.json()
-
-    if not data.get("results"):
-        return None
-
-    result = data["results"][0]
-    display_name = f"{result['name']}, {result.get('country', '')}"
-    return result["latitude"], result["longitude"], display_name
-
-
-def get_weather(lat: float, lon: float):
-    """Fetch current weather and 10-day forecast for the given coordinates."""
-    url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
-    params = {
-        "latitude": lat,
-        "longitude": lon,
-        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
-        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max",
-        "forecast_days": 10,
-        "timezone": "auto",
-    }
-
-    response = requests.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    data = response.json()
-
-    current = data["current"]
-    daily = data["daily"]
-
-    return {
-        "temperature": current["temperature_2m"],
-        "humidity": current["relative_humidity_2m"],
-        "wind_speed": current["wind_speed_10m"],
-        "daily": {
-            "date": daily["time"],
-            "Max Temp (°C)": daily["temperature_2m_max"],
-            "Min Temp (°C)": daily["temperature_2m_min"],
-            "Rain Chance (%)": daily["precipitation_probability_max"],
-        },
-    }
-
-
+def describe_weather(code: int) -> str:
+    """Convert Open-Meteo WMO weather code into a readable description + emoji."""
+    return WEATHER_CODES.get(code, "Unknown Condition 🌡️")
 
 def search_cities(searchterm: str):
     """Return list of (label, city_dict) tuples for live autocomplete."""
@@ -76,3 +53,35 @@ def search_cities(searchterm: str):
 
     return suggestions
 
+def get_weather(lat: float, lon: float):
+    """Fetch current weather, conditions, and 10-day forecast."""
+    url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
+    params = {
+        "latitude": lat,
+        "longitude": lon,
+        "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "forecast_days": 10,
+        "timezone": "auto",
+    }
+
+    response = requests.get(url, params=params, timeout=10)
+    response.raise_for_status()
+    data = response.json()
+
+    current = data["current"]
+    daily = data["daily"]
+
+    return {
+        "temperature": current["temperature_2m"],
+        "humidity": current["relative_humidity_2m"],
+        "wind_speed": current["wind_speed_10m"],
+        "condition": describe_weather(current["weather_code"]),
+        "daily": {
+            "date": daily["time"],
+            "Condition": [describe_weather(c) for c in daily["weather_code"]],
+            "Max Temp (°C)": daily["temperature_2m_max"],
+            "Min Temp (°C)": daily["temperature_2m_min"],
+            "Rain Chance (%)": daily["precipitation_probability_max"],
+        },
+    }
