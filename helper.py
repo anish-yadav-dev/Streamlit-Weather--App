@@ -1,5 +1,20 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import requests
 import streamlit as st
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+
+# 1. Persistent HTTP Session with automatic retries for network stability
+def _create_session() -> requests.Session:
+    session = requests.Session()
+    retries = Retry(total=2, backoff_factor=0.3, status_forcelist=[500, 502, 503, 504])
+    adapter = HTTPAdapter(max_retries=retries, pool_connections=10, pool_maxsize=10)
+    session.mount("https://", adapter)
+    return session
+
+HTTP = _create_session()
 
 WEATHER_CODES = {
     0: "Clear Sky ☀️",
@@ -26,11 +41,9 @@ WEATHER_CODES = {
 }
 
 def describe_weather(code: int) -> str:
-    """Convert Open-Meteo WMO weather code into a readable description + emoji."""
     return WEATHER_CODES.get(code, "Unknown Condition 🌡️")
 
 def describe_aqi(aqi: int) -> str:
-    """Return a US AQI category label and color emoji."""
     if aqi <= 50:
         return "Good 🟢"
     elif aqi <= 100:
@@ -44,7 +57,6 @@ def describe_aqi(aqi: int) -> str:
     return "Hazardous 🟤"
 
 def describe_uv(uv: float) -> str:
-    """Return a UV risk label and emoji."""
     if uv < 3:
         return f"{uv} (Low 🟢)"
     elif uv < 6:
@@ -55,35 +67,33 @@ def describe_uv(uv: float) -> str:
         return f"{uv} (Very High 🔴)"
     return f"{uv} (Extreme 🟣)"
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=600, show_spinner=False)
 def search_cities(searchterm: str):
-    """Return list of (label, city_dict) tuples for live autocomplete (cached 10 mins)."""
+    """Cached city autocomplete using a pooled HTTP session."""
     if not searchterm or len(searchterm.strip()) < 2:
         return []
 
     url = "https://" + "geocoding-api." + "open-meteo.com" + "/v1/search"
     params = {"name": searchterm.strip(), "count": 5, "language": "en", "format": "json"}
 
-    response = requests.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    results = response.json().get("results", [])
+    try:
+        response = HTTP.get(url, params=params, timeout=5)
+        response.raise_for_status()
+        results = response.json().get("results", [])
+    except requests.RequestException:
+        return []
 
     suggestions = []
     for r in results:
         parts = [r["name"], r.get("admin1"), r.get("country")]
         label = ", ".join(p for p in parts if p)
-        city_data = {
-            "label": label,
-            "lat": r["latitude"],
-            "lon": r["longitude"],
-        }
-        suggestions.append((label, city_data))
+        suggestions.append((label, {"label": label, "lat": r["latitude"], "lon": r["longitude"]}))
 
     return suggestions
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=600, show_spinner=False)
 def get_weather(lat: float, lon: float, unit: str = "°C"):
-    """Fetch current weather, sunrise/sunset/UV, 24h hourly, and 10-day forecast (cached 10 mins)."""
+    """Fetch current weather, sunrise/sunset/UV, 24h hourly, and 10-day forecast."""
     is_fahrenheit = unit == "°F"
     temp_unit = "fahrenheit" if is_fahrenheit else "celsius"
     wind_unit = "mph" if is_fahrenheit else "kmh"
@@ -102,7 +112,7 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "timezone": "auto",
     }
 
-    response = requests.get(url, params=params, timeout=10)
+    response = HTTP.get(url, params=params, timeout=8)
     response.raise_for_status()
     data = response.json()
 
@@ -114,11 +124,6 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
     min_col = f"Min Temp ({unit})"
     hourly_temp_col = f"Temp ({unit})"
 
-    next_24_times = [t.split("T")[1] for t in hourly["time"][:24]]
-    today_sunrise = daily["sunrise"][0].split("T")[1]
-    today_sunset = daily["sunset"][0].split("T")[1]
-    today_uv = daily["uv_index_max"][0]
-
     return {
         "temperature": current["temperature_2m"],
         "humidity": current["relative_humidity_2m"],
@@ -129,11 +134,11 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "min_col": min_col,
         "hourly_temp_col": hourly_temp_col,
         "condition": describe_weather(current["weather_code"]),
-        "sunrise": today_sunrise,
-        "sunset": today_sunset,
-        "uv_label": describe_uv(today_uv),
+        "sunrise": daily["sunrise"][0].split("T")[1],
+        "sunset": daily["sunset"][0].split("T")[1],
+        "uv_label": describe_uv(daily["uv_index_max"][0]),
         "hourly": {
-            "Time": next_24_times,
+            "Time": [t.split("T")[1] for t in hourly["time"][:24]],
             hourly_temp_col: hourly["temperature_2m"][:24],
             "Rain Chance (%)": hourly["precipitation_probability"][:24],
         },
@@ -147,9 +152,9 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         },
     }
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=600, show_spinner=False)
 def get_air_quality(lat: float, lon: float):
-    """Fetch current US AQI, PM2.5, and PM10 (cached 10 mins)."""
+    """Fetch current US AQI, PM2.5, and PM10."""
     url = "https://" + "air-quality-api." + "open-meteo.com" + "/v1/air-quality"
     params = {
         "latitude": lat,
@@ -158,7 +163,7 @@ def get_air_quality(lat: float, lon: float):
         "timezone": "auto",
     }
 
-    response = requests.get(url, params=params, timeout=10)
+    response = HTTP.get(url, params=params, timeout=8)
     response.raise_for_status()
     current = response.json()["current"]
 
@@ -169,3 +174,10 @@ def get_air_quality(lat: float, lon: float):
         "pm2_5": current["pm2_5"],
         "pm10": current["pm10"],
     }
+
+def get_full_dashboard(lat: float, lon: float, unit: str = "°C"):
+    """Fetch weather and air quality concurrently in parallel threads."""
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        weather_future = executor.submit(get_weather, lat, lon, unit)
+        air_future = executor.submit(get_air_quality, lat, lon)
+        return weather_future.result(), air_future.result()

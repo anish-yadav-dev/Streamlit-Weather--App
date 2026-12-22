@@ -52,8 +52,8 @@ if st.session_state.history:
 active_city = st.session_state.active_city
 
 if active_city:
-    weather = helper.get_weather(active_city["lat"], active_city["lon"], unit=unit)
-    air = helper.get_air_quality(active_city["lat"], active_city["lon"])
+    weather, air = helper.get_full_dashboard(active_city["lat"], active_city["lon"], unit=unit)
+
 
     # 1. Current Weather Section
     st.subheader(f"{active_city['label']} — {weather['condition']}")
