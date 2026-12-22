@@ -19,12 +19,15 @@ def get_coordinates(city_name: str):
 
 
 def get_weather(lat: float, lon: float):
-    """Fetch current weather for the given coordinates."""
+    """Fetch current weather and 10-day forecast for the given coordinates."""
     url = "https://" + "api." + "open-meteo.com" + "/v1/forecast"
     params = {
         "latitude": lat,
         "longitude": lon,
         "current": "temperature_2m,relative_humidity_2m,wind_speed_10m",
+        "daily": "temperature_2m_max,temperature_2m_min",
+        "forecast_days": 10,
+        "timezone": "auto",
     }
 
     response = requests.get(url, params=params, timeout=10)
@@ -32,11 +35,19 @@ def get_weather(lat: float, lon: float):
     data = response.json()
 
     current = data["current"]
+    daily = data["daily"]
+
     return {
         "temperature": current["temperature_2m"],
         "humidity": current["relative_humidity_2m"],
         "wind_speed": current["wind_speed_10m"],
+        "daily": {
+            "date": daily["time"],
+            "Max Temp (°C)": daily["temperature_2m_max"],
+            "Min Temp (°C)": daily["temperature_2m_min"],
+        },
     }
+
 
 def search_cities(searchterm: str):
     """Return list of (label, city_dict) tuples for live autocomplete."""
