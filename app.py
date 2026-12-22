@@ -1,10 +1,11 @@
 import streamlit as st
 from streamlit_searchbox import st_searchbox
+
 import helper
 
 st.set_page_config(page_title="Weather App", page_icon="🌤️")
 
-# Initialize session state for active city and recent history
+# Initialize session state
 if "active_city" not in st.session_state:
     st.session_state.active_city = None
 if "history" not in st.session_state:
@@ -13,6 +14,10 @@ if "history" not in st.session_state:
 # Sidebar Settings
 st.sidebar.header("⚙️ Settings")
 unit = st.sidebar.radio("Temperature Unit", ["°C", "°F"], horizontal=True)
+
+if st.sidebar.button("🔄 Refresh Live Data", use_container_width=True):
+    st.cache_data.clear()
+    st.rerun()
 
 st.title("🌤️ Live Weather & Air Quality")
 
@@ -23,7 +28,6 @@ searched_city = st_searchbox(
     key="city_searchbox",
 )
 
-# Update active city and history when a new city is picked
 if searched_city:
     st.session_state.active_city = searched_city
     st.session_state.history = [
@@ -44,14 +48,14 @@ if st.session_state.history:
         st.session_state.history = []
         st.rerun()
 
-# Render Dashboard for active city
+# Render Dashboard
 active_city = st.session_state.active_city
 
 if active_city:
     weather = helper.get_weather(active_city["lat"], active_city["lon"], unit=unit)
     air = helper.get_air_quality(active_city["lat"], active_city["lon"])
 
-    # Current Weather Section
+    # 1. Current Weather Section
     st.subheader(f"{active_city['label']} — {weather['condition']}")
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("Temperature", f"{weather['temperature']} {weather['temp_unit']}")
@@ -59,7 +63,15 @@ if active_city:
     col3.metric("Wind Speed", f"{weather['wind_speed']} {weather['wind_unit']}")
     col4.metric("Rain Chance", f"{weather['daily']['Rain Chance (%)'][0]}%")
 
-    # Air Quality Section
+    # 2. Sun & UV Section
+    st.divider()
+    st.subheader("☀️ Sun & UV Index")
+    sun1, sun2, sun3 = st.columns(3)
+    sun1.metric("Sunrise", f"🌅 {weather['sunrise']}")
+    sun2.metric("Sunset", f"🌇 {weather['sunset']}")
+    sun3.metric("Peak UV Index", weather["uv_label"])
+
+    # 3. Air Quality Section
     st.divider()
     st.subheader(f"💨 Air Quality — {air['status']}")
     aq1, aq2, aq3 = st.columns(3)
@@ -67,7 +79,7 @@ if active_city:
     aq2.metric("PM2.5", f"{air['pm2_5']} µg/m³")
     aq3.metric("PM10", f"{air['pm10']} µg/m³")
 
-    # Forecast Tabs (Hourly vs 10-Day)
+    # 4. Forecast Tabs (Hourly vs 10-Day)
     st.divider()
     tab_hourly, tab_daily = st.tabs(["⏰ 24-Hour Forecast", "📅 10-Day Forecast"])
 
@@ -84,7 +96,7 @@ if active_city:
         st.write("**Daily Rain Probability**")
         st.bar_chart(weather["daily"], x="date", y="Rain Chance (%)")
 
-    # Location Map
+    # 5. Location Map
     st.divider()
     st.subheader("📍 Location")
     st.map({"lat": [active_city["lat"]], "lon": [active_city["lon"]]}, zoom=10)

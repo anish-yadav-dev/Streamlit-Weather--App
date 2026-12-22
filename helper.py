@@ -1,4 +1,5 @@
 import requests
+import streamlit as st
 
 WEATHER_CODES = {
     0: "Clear Sky ☀️",
@@ -42,8 +43,21 @@ def describe_aqi(aqi: int) -> str:
         return "Very Unhealthy 🟣"
     return "Hazardous 🟤"
 
+def describe_uv(uv: float) -> str:
+    """Return a UV risk label and emoji."""
+    if uv < 3:
+        return f"{uv} (Low 🟢)"
+    elif uv < 6:
+        return f"{uv} (Moderate 🟡)"
+    elif uv < 8:
+        return f"{uv} (High 🟠)"
+    elif uv < 11:
+        return f"{uv} (Very High 🔴)"
+    return f"{uv} (Extreme 🟣)"
+
+@st.cache_data(ttl=600)
 def search_cities(searchterm: str):
-    """Return list of (label, city_dict) tuples for live autocomplete."""
+    """Return list of (label, city_dict) tuples for live autocomplete (cached 10 mins)."""
     if not searchterm or len(searchterm.strip()) < 2:
         return []
 
@@ -67,8 +81,9 @@ def search_cities(searchterm: str):
 
     return suggestions
 
+@st.cache_data(ttl=600)
 def get_weather(lat: float, lon: float, unit: str = "°C"):
-    """Fetch current weather, 24-hour hourly forecast, and 10-day daily forecast."""
+    """Fetch current weather, sunrise/sunset/UV, 24h hourly, and 10-day forecast (cached 10 mins)."""
     is_fahrenheit = unit == "°F"
     temp_unit = "fahrenheit" if is_fahrenheit else "celsius"
     wind_unit = "mph" if is_fahrenheit else "kmh"
@@ -80,7 +95,7 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "longitude": lon,
         "current": "temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code",
         "hourly": "temperature_2m,precipitation_probability",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max",
         "forecast_days": 10,
         "temperature_unit": temp_unit,
         "wind_speed_unit": wind_unit,
@@ -99,8 +114,10 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
     min_col = f"Min Temp ({unit})"
     hourly_temp_col = f"Temp ({unit})"
 
-    # Format timestamps like "2026-12-22T14:00" -> "14:00" for the next 24 hours
     next_24_times = [t.split("T")[1] for t in hourly["time"][:24]]
+    today_sunrise = daily["sunrise"][0].split("T")[1]
+    today_sunset = daily["sunset"][0].split("T")[1]
+    today_uv = daily["uv_index_max"][0]
 
     return {
         "temperature": current["temperature_2m"],
@@ -112,6 +129,9 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
         "min_col": min_col,
         "hourly_temp_col": hourly_temp_col,
         "condition": describe_weather(current["weather_code"]),
+        "sunrise": today_sunrise,
+        "sunset": today_sunset,
+        "uv_label": describe_uv(today_uv),
         "hourly": {
             "Time": next_24_times,
             hourly_temp_col: hourly["temperature_2m"][:24],
@@ -123,11 +143,13 @@ def get_weather(lat: float, lon: float, unit: str = "°C"):
             max_col: daily["temperature_2m_max"],
             min_col: daily["temperature_2m_min"],
             "Rain Chance (%)": daily["precipitation_probability_max"],
+            "Max UV": daily["uv_index_max"],
         },
     }
 
+@st.cache_data(ttl=600)
 def get_air_quality(lat: float, lon: float):
-    """Fetch current US AQI, PM2.5, and PM10 from Open-Meteo Air Quality API."""
+    """Fetch current US AQI, PM2.5, and PM10 (cached 10 mins)."""
     url = "https://" + "air-quality-api." + "open-meteo.com" + "/v1/air-quality"
     params = {
         "latitude": lat,
