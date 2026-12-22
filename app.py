@@ -20,3 +20,8 @@ if city:
         col1.metric("Temperature", f"{weather['temperature']} °C")
         col2.metric("Humidity", f"{weather['humidity']}%")
         col3.metric("Wind Speed", f"{weather['wind_speed']} km/h")
+
+        # Map Display
+        st.divider()
+        st.subheader("📍 Location")
+        st.map({"lat": [lat], "lon": [lon]}, zoom=10)
